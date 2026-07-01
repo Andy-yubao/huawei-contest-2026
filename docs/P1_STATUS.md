@@ -1,7 +1,6 @@
 # P1 Current Status
 
 > Last updated: 2026-07-01
-> Branch: `docs/p1-state-handoff`
 
 ## Current stage
 
