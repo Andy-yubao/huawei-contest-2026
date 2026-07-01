@@ -75,3 +75,21 @@
 - **Decision:** Coding agents (Claude Code, ChatGPT Codex, etc.) implement and debug according to user-provided specifications. They do not unilaterally replace architectures, losses, splits, or metrics.
 - **Reason:** The user owns model design decisions. Agents are execution tools, not autonomous researchers.
 - **Consequence:** If an agent believes a design choice is suboptimal, it reports the concern but does not act on it without approval. If a specification conflicts with the code, the agent stops and reports.
+
+## Decision 13: Validation must use full prediction-date isolation
+
+- **Decision:** Train/validation split must use a deterministic prediction-date boundary (currently 2024-08-15), not sample-level random or percentage-based splits.
+- **Reason:** Sample-level splits allow the same prediction date to appear in both train and validation, inflating apparent performance through temporal leakage. A date boundary mimics the real train/test separation.
+- **Consequence:** The split boundary is `prediction_date < 2024-08-15` for train, `>= 2024-08-15` for validation. This yields 8,765 train and 2,920 validation samples from the current 11,685 clean windows. No date appears in both sets.
+
+## Decision 14: Model selection and early stopping use forced-unknown MAPEAUC
+
+- **Decision:** The primary metric for checkpoint selection and early stopping is forced-unknown-cell MAPEAUC (all validation cell indices set to 0). Normal-cell MAPEAUC is recorded for diagnostics only and does not influence model selection.
+- **Reason:** Test data has completely disjoint Cell IDs from training data. A model that relies on Cell Embeddings for known cells will score deceptively well on normal-cell validation but fail on test. Forced-unknown mode provides a worst-case estimate of generalization.
+- **Consequence:** `train_model()` tracks `best_unknown_mapeauc`, records `best_normal_mapeauc_at_best_unknown_epoch` for diagnostics, and restores weights based solely on forced-unknown performance.
+
+## Decision 15: All fit objects use training data only
+
+- **Decision:** Continuous feature scaler (StandardScaler), target scaler (MaskedTargetScaler), Cell vocab, and Scene vocab are built exclusively from training samples. Validation data is only transformed, never used for fitting.
+- **Reason:** Using validation data during fitting leaks information about the validation distribution into the model, making validation metrics over-optimistic.
+- **Consequence:** The pipeline order is: build windows -> split by date -> extract train cells -> build vocabs from train cells only -> fit scalers on train only. Fixed mappings (hour 0-23, dow 0-6) and weather vocab (global date-keyed lookup) are exempt from this requirement.

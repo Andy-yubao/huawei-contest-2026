@@ -65,6 +65,23 @@ Huawei_contest/
 └── 线上阶段数据集/         ← competition data (do NOT modify)
 ```
 
+## Python environment
+
+All Python commands (training, inference, tests) must run inside the **`huawei_contest`** conda environment:
+
+```bash
+conda run -n huawei_contest python <script>.py
+conda run -n huawei_contest python -m unittest <test_module>
+```
+
+| Package | Version | Notes |
+|---|---|---|
+| Python | 3.13.9 | conda env `huawei_contest` |
+| PyTorch | 2.12.0 | CUDA 12.8; `conda run -n huawei_contest` required |
+| NumPy | — | Only library available for submission inference |
+
+The base conda environment does **not** have PyTorch installed — direct `python` / `pytest` invocations will fail with `ModuleNotFoundError: No module named 'torch'`.
+
 ## Hardware
 | GPU | VRAM | CUDA | Driver |
 |---|---|---|---|

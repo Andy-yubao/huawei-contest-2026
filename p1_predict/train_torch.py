@@ -35,6 +35,9 @@ from feature_engineering_v2 import (
 )
 from model_torch import TabularResNet, export_weights
 from evaluation import compute_mapeauc
+from validation_protocol import (
+    split_by_prediction_date, build_train_only_vocabs, validate_dual_mode
+)
 
 # Paths
 MODEL_DIR = os.path.join(os.path.dirname(__file__), 'model')
@@ -176,29 +179,40 @@ def collate_batch(batch):
 # ============================================================================
 # Training loop
 # ============================================================================
-def train_model(model, train_loader, val_data, y_scaler, Y_val_raw,
+def train_model(model, train_loader, val_X_cont, val_cat_dict, y_scaler,
+                Y_val_raw, Y_val_mask, device=None,
                 epochs=500, lr=1e-3, weight_decay=1e-4,
                 early_stop_patience=30, verbose=True):
-    """Train model with MAPEAUC-based early stopping.
+    """Train model with dual-mode validation and forced-unknown-cell early stopping.
+
+    Each epoch runs both normal-cell and forced-unknown-cell validation.
+    Early stopping and best checkpoint are driven by forced-unknown MAPEAUC.
+    Normal-cell MAPEAUC is recorded for diagnostics only.
 
     Args:
       model: TabularResNet
       train_loader: DataLoader for training set
-      val_data: tuple of tensors for validation set (X_cont, cell, scene, weather, hour, dow)
-      y_scaler: StandardScaler for target inverse transform
-      Y_val_raw: [N_val, 96] — unstandardized ground truth for MAPEAUC computation
-      early_stop_patience: stop after this many epochs without MAPEAUC improvement
+      val_X_cont: [N_val, 24, 71] float64 standardized continuous features
+      val_cat_dict: dict of np arrays (cell_idx, scene_idx, weather_idx, hour_idx, dow_idx)
+      y_scaler: MaskedTargetScaler for target inverse transform
+      Y_val_raw: [N_val, 96] unstandardized ground truth (NaN preserved)
+      Y_val_mask: [N_val, 96] bool validity mask
+      device: torch device
+      early_stop_patience: epochs without forced-unknown MAPEAUC improvement
 
-    Returns: best_mapeauc, best_epoch
+    Returns:
+      best_unknown_mapeauc, best_normal_mapeauc_at_best_unknown_epoch, best_epoch
     """
+    if device is None:
+        device = DEVICE
+
     optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=weight_decay)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs, eta_min=1e-6)
-    best_mapeauc = -1.0
+    best_unknown_mapeauc = -1.0
+    best_normal_at_best = -1.0
     best_epoch = 0
     patience_counter = 0
     best_state_dict = None
-
-    val_X_cont, val_cell, val_scene, val_weather, val_hour, val_dow = val_data
 
     for epoch in range(epochs):
         # ---- Train ----
@@ -208,16 +222,16 @@ def train_model(model, train_loader, val_data, y_scaler, Y_val_raw,
 
         for (Xb_cont, cell_b, scene_b, weather_b, hour_b, dow_b,
              Yb, Yb_mask) in train_loader:
-            Xb_cont = Xb_cont.to(DEVICE)
-            Yb = Yb.to(DEVICE)
-            Yb_mask = Yb_mask.to(DEVICE)
+            Xb_cont = Xb_cont.to(device)
+            Yb = Yb.to(device)
+            Yb_mask = Yb_mask.to(device)
 
             cat = {
-                'cell_idx': cell_b.to(DEVICE),
-                'scene_idx': scene_b.to(DEVICE),
-                'weather_idx': weather_b.to(DEVICE),
-                'hour_idx': hour_b.to(DEVICE),
-                'dow_idx': dow_b.to(DEVICE),
+                'cell_idx': cell_b.to(device),
+                'scene_idx': scene_b.to(device),
+                'weather_idx': weather_b.to(device),
+                'hour_idx': hour_b.to(device),
+                'dow_idx': dow_b.to(device),
             }
 
             optimizer.zero_grad()
@@ -233,29 +247,18 @@ def train_model(model, train_loader, val_data, y_scaler, Y_val_raw,
         scheduler.step()
         avg_loss = total_loss / max(n_batches, 1)
 
-        # ---- Validation MAPEAUC ----
-        model.eval()
-        with torch.no_grad():
-            cat_val = {
-                'cell_idx': val_cell.to(DEVICE),
-                'scene_idx': val_scene.to(DEVICE),
-                'weather_idx': val_weather.to(DEVICE),
-                'hour_idx': val_hour.to(DEVICE),
-                'dow_idx': val_dow.to(DEVICE),
-            }
-            val_pred_std = model(val_X_cont.to(DEVICE), cat_val).cpu().numpy()
+        # ---- Dual-mode validation ----
+        val_result = validate_dual_mode(
+            model, val_X_cont, Y_val_raw, Y_val_mask, val_cat_dict, y_scaler,
+            device=device
+        )
+        unknown_mapeauc = val_result['forced_unknown']['mapeauc']
+        normal_mapeauc = val_result['normal']['mapeauc']
 
-        # Inverse standardize
-        val_pred_raw = y_scaler.inverse_transform(val_pred_std)  # [N_val, 96]
-
-        # Compute MAPEAUC
-        Y_true_hourly = Y_val_raw.reshape(-1, 4)
-        Y_pred_hourly = val_pred_raw.reshape(-1, 4)
-        val_mapeauc, _ = compute_mapeauc(Y_true_hourly, Y_pred_hourly)
-
-        # ---- Early stopping ----
-        if val_mapeauc > best_mapeauc:
-            best_mapeauc = val_mapeauc
+        # ---- Early stopping (primary = forced-unknown MAPEAUC) ----
+        if unknown_mapeauc > best_unknown_mapeauc:
+            best_unknown_mapeauc = unknown_mapeauc
+            best_normal_at_best = normal_mapeauc
             best_epoch = epoch
             patience_counter = 0
             best_state_dict = {k: v.cpu().clone() for k, v in model.state_dict().items()}
@@ -264,8 +267,11 @@ def train_model(model, train_loader, val_data, y_scaler, Y_val_raw,
 
         if verbose and (epoch % 20 == 0 or epoch == epochs - 1):
             print(f"  Epoch {epoch:4d}/{epochs}  loss={avg_loss:.6f}  "
-                  f"val_mapeauc={val_mapeauc:.6f}  best={best_mapeauc:.6f}  "
-                  f"lr={scheduler.get_last_lr()[0]:.2e}  patience={patience_counter}/{early_stop_patience}")
+                  f"unknown_mapeauc={unknown_mapeauc:.6f}  "
+                  f"normal_mapeauc={normal_mapeauc:.6f}  "
+                  f"best_unknown={best_unknown_mapeauc:.6f}  "
+                  f"lr={scheduler.get_last_lr()[0]:.2e}  "
+                  f"patience={patience_counter}/{early_stop_patience}")
 
         if patience_counter >= early_stop_patience:
             if verbose:
@@ -274,7 +280,7 @@ def train_model(model, train_loader, val_data, y_scaler, Y_val_raw,
 
     # Restore best weights
     model.load_state_dict(best_state_dict)
-    return best_mapeauc, best_epoch
+    return best_unknown_mapeauc, best_normal_at_best, best_epoch
 
 
 # ============================================================================
@@ -310,32 +316,10 @@ def main():
     print(f"  Load time: {time.time() - t0:.1f}s")
 
     # ================================================================
-    # Step 2: Vocabularies
+    # Step 2: Sliding windows (must come before split to get pred_times)
     # ================================================================
     print("\n" + "=" * 60)
-    print("  Step 2: Building vocabularies")
-    print("=" * 60)
-
-    cell_vocab, weather_vocab, scene_vocab = build_global_vocabs_v2(
-        params, weather, raw_data
-    )
-    print(f"  Cells: {len(cell_vocab)}, Weather types: {len(weather_vocab)}, "
-          f"Scenes: {len(scene_vocab)}")
-
-    # Save vocabs
-    os.makedirs(MODEL_DIR, exist_ok=True)
-    with open(os.path.join(MODEL_DIR, 'vocab_cell.json'), 'w', encoding='utf-8') as f:
-        json.dump(cell_vocab, f, ensure_ascii=False, indent=2)
-    with open(os.path.join(MODEL_DIR, 'vocab_weather.json'), 'w', encoding='utf-8') as f:
-        json.dump(weather_vocab, f, ensure_ascii=False, indent=2)
-    with open(os.path.join(MODEL_DIR, 'vocab_scene.json'), 'w', encoding='utf-8') as f:
-        json.dump(scene_vocab, f, ensure_ascii=False, indent=2)
-
-    # ================================================================
-    # Step 3: Sliding windows
-    # ================================================================
-    print("\n" + "=" * 60)
-    print("  Step 3: Generating sliding window samples")
+    print("  Step 2: Generating sliding window samples")
     print("=" * 60)
     t0 = time.time()
 
@@ -348,10 +332,51 @@ def main():
         print(f"  Subsampled to {len(samples)} samples")
 
     # ================================================================
-    # Step 4: Build v2 features
+    # Step 3: Split by prediction date
     # ================================================================
     print("\n" + "=" * 60)
-    print("  Step 4: Building v2 features")
+    print("  Step 3: Train / Validation split by prediction date")
+    print("=" * 60)
+
+    # Extract prediction timestamps from samples (first pred hour = index 336)
+    pred_times = np.array(
+        [parse_time_to_absolute_hour(s['times'][336]) for s in samples],
+        dtype=np.float64
+    )
+
+    train_indices, val_indices = split_by_prediction_date(pred_times)
+
+    train_samples = [samples[i] for i in train_indices]
+    val_samples = [samples[i] for i in val_indices]
+
+    # ================================================================
+    # Step 4: Vocabularies from TRAINING data only
+    # ================================================================
+    print("\n" + "=" * 60)
+    print("  Step 4: Building vocabularies (training cells only)")
+    print("=" * 60)
+
+    train_cell_names = sorted(set(s['cell'] for s in train_samples))
+    cell_vocab, weather_vocab, scene_vocab = build_train_only_vocabs(
+        train_cell_names, params, weather
+    )
+    print(f"  Cells: {len(cell_vocab)} (train only + UNKNOWN), "
+          f"Weather types: {len(weather_vocab)}, Scenes: {len(scene_vocab)}")
+
+    # Save vocabs
+    os.makedirs(MODEL_DIR, exist_ok=True)
+    with open(os.path.join(MODEL_DIR, 'vocab_cell.json'), 'w', encoding='utf-8') as f:
+        json.dump(cell_vocab, f, ensure_ascii=False, indent=2)
+    with open(os.path.join(MODEL_DIR, 'vocab_weather.json'), 'w', encoding='utf-8') as f:
+        json.dump(weather_vocab, f, ensure_ascii=False, indent=2)
+    with open(os.path.join(MODEL_DIR, 'vocab_scene.json'), 'w', encoding='utf-8') as f:
+        json.dump(scene_vocab, f, ensure_ascii=False, indent=2)
+
+    # ================================================================
+    # Step 5: Build v2 features (ALL samples, using train-only vocabs)
+    # ================================================================
+    print("\n" + "=" * 60)
+    print("  Step 5: Building v2 features")
     print("=" * 60)
     t0 = time.time()
 
@@ -363,7 +388,6 @@ def main():
     dow_idx_list = []
     Y_list = []
     Y_mask_list = []
-    pred_times = []
     cells_seen = set()
 
     for i, sample in enumerate(samples):
@@ -397,7 +421,6 @@ def main():
         dow_idx_list.append(cat_dict['dow_idx'])
         Y_list.append(Y_flat)
         Y_mask_list.append(Y_mask_flat)
-        pred_times.append(parse_time_to_absolute_hour(pred_start_time))
         cells_seen.add(cell)
 
         if (i + 1) % max(1, len(samples) // 5) == 0:
@@ -413,7 +436,6 @@ def main():
     weather_idx_all = np.array(weather_idx_list, dtype=np.int64)  # [N]
     hour_idx_all = np.array(hour_idx_list, dtype=np.int64)     # [N, 24]
     dow_idx_all = np.array(dow_idx_list, dtype=np.int64)       # [N, 24]
-    pred_times = np.array(pred_times, dtype=np.float64)
 
     N = X_cont_all.shape[0]
     print(f"\n  Valid samples: {N}")
@@ -428,56 +450,54 @@ def main():
         sys.exit(1)
 
     # ================================================================
-    # Step 5: Chronological split
+    # Step 6: Apply date-based train/val split to features
     # ================================================================
     print("\n" + "=" * 60)
-    print("  Step 5: Train / Validation split")
+    print("  Step 6: Applying train/val split to features")
     print("=" * 60)
 
-    sort_idx = np.argsort(pred_times)
-    X_cont_all = X_cont_all[sort_idx]
-    Y_all = Y_all[sort_idx]
-    Y_mask_all = Y_mask_all[sort_idx]
-    cell_idx_all = cell_idx_all[sort_idx]
-    scene_idx_all = scene_idx_all[sort_idx]
-    weather_idx_all = weather_idx_all[sort_idx]
-    hour_idx_all = hour_idx_all[sort_idx]
-    dow_idx_all = dow_idx_all[sort_idx]
-    pred_times = pred_times[sort_idx]
+    # Build feature indices that match the sample order
+    # (samples and features are in the same order; non-finite features were skipped)
+    assert len(samples) == len(train_indices) + len(val_indices), \
+        f'Sample count mismatch: {len(samples)} != {len(train_indices) + len(val_indices)}'
 
-    split_idx = int(N * 0.8)
+    # Create a map from sample index → feature index
+    if N != len(samples):
+        print(f"  ERROR: Feature count ({N}) != sample count ({len(samples)}).")
+        print(f"  Some samples produced non-finite features — this should not happen")
+        print(f"  after Stage 1-2 cleanup. Check feature engineering code.")
+        sys.exit(1)
 
-    # Train
-    X_cont_train = X_cont_all[:split_idx]
-    Y_train = Y_all[:split_idx]
-    Y_mask_train = Y_mask_all[:split_idx]
-    cell_train = cell_idx_all[:split_idx]
-    scene_train = scene_idx_all[:split_idx]
-    weather_train = weather_idx_all[:split_idx]
-    hour_train = hour_idx_all[:split_idx]
-    dow_train = dow_idx_all[:split_idx]
+    # Train features
+    X_cont_train = X_cont_all[train_indices]
+    Y_train = Y_all[train_indices]
+    Y_mask_train = Y_mask_all[train_indices]
+    cell_train = cell_idx_all[train_indices]
+    scene_train = scene_idx_all[train_indices]
+    weather_train = weather_idx_all[train_indices]
+    hour_train = hour_idx_all[train_indices]
+    dow_train = dow_idx_all[train_indices]
 
-    # Val
-    X_cont_val = X_cont_all[split_idx:]
-    Y_val = Y_all[split_idx:]
-    Y_mask_val = Y_mask_all[split_idx:]
-    cell_val = cell_idx_all[split_idx:]
-    scene_val = scene_idx_all[split_idx:]
-    weather_val = weather_idx_all[split_idx:]
-    hour_val = hour_idx_all[split_idx:]
-    dow_val = dow_idx_all[split_idx:]
+    # Val features
+    X_cont_val = X_cont_all[val_indices]
+    Y_val = Y_all[val_indices]
+    Y_mask_val = Y_mask_all[val_indices]
+    cell_val = cell_idx_all[val_indices]
+    scene_val = scene_idx_all[val_indices]
+    weather_val = weather_idx_all[val_indices]
+    hour_val = hour_idx_all[val_indices]
+    dow_val = dow_idx_all[val_indices]
 
     print(f"  Train: {X_cont_train.shape[0]}  Val: {X_cont_val.shape[0]}")
 
     # ================================================================
-    # Step 6: Standardize
+    # Step 7: Standardize (fit on TRAIN only)
     # ================================================================
     print("\n" + "=" * 60)
-    print("  Step 6: Standardizing")
+    print("  Step 7: Standardizing (fit on TRAIN only)")
     print("=" * 60)
 
-    # Fit on train set only
-    # Standardize continuous features (flatten hours for fitting)
+    # Fit on train set only — continuous feature scaler
     N_train = X_cont_train.shape[0]
     cont_train_flat = X_cont_train.reshape(-1, X_cont_train.shape[-1])  # [N_train*24, 71]
     cont_scaler = StandardScaler()
@@ -492,7 +512,7 @@ def main():
     for i in range(N_val):
         X_cont_val_std[i] = cont_scaler.transform(X_cont_val[i])
 
-    # Standardize targets
+    # Standardize targets — fit on TRAIN targets only
     y_scaler = MaskedTargetScaler()
     y_scaler.fit(Y_train, Y_mask_train)
     Y_train_std = y_scaler.transform(Y_train, Y_mask_train)
@@ -508,10 +528,10 @@ def main():
           f"mean={y_scaler.valid_counts.mean():.1f}")
 
     # ================================================================
-    # Step 7: Create DataLoaders
+    # Step 8: Create DataLoaders
     # ================================================================
     print("\n" + "=" * 60)
-    print("  Step 7: Creating DataLoaders")
+    print("  Step 8: Creating DataLoaders")
     print("=" * 60)
 
     batch_size = 64
@@ -526,25 +546,23 @@ def main():
         num_workers=0  # Windows: avoid multiprocessing issues
     )
 
-    # Validation tensors (keep on CPU, move to GPU per-forward pass)
-    val_data = (
-        torch.from_numpy(X_cont_val_std).float(),
-        torch.from_numpy(cell_val).long(),
-        torch.from_numpy(scene_val).long(),
-        torch.from_numpy(weather_val).long(),
-        torch.from_numpy(hour_val).long(),
-        torch.from_numpy(dow_val).long(),
-    )
-    Y_val_raw = Y_val  # unstandardized, for MAPEAUC computation
+    # Validation categorical indices dict (for dual-mode validation)
+    val_cat_dict = {
+        'cell_idx': cell_val,
+        'scene_idx': scene_val,
+        'weather_idx': weather_val,
+        'hour_idx': hour_val,
+        'dow_idx': dow_val,
+    }
 
     print(f"  Train batches: {len(train_loader)} × {batch_size}")
     print(f"  Val samples:   {N_val}")
 
     # ================================================================
-    # Step 8: Train
+    # Step 9: Train
     # ================================================================
     print("\n" + "=" * 60)
-    print("  Step 8: Training")
+    print("  Step 9: Training")
     print("=" * 60)
 
     # Hyperparameters
@@ -561,7 +579,7 @@ def main():
         dropout_list = [0.2]
         lr = 1e-3
 
-    best_mapeauc_overall = -1.0
+    best_unknown_mapeauc_overall = -1.0
     best_config = None
     best_model = None
 
@@ -585,22 +603,27 @@ def main():
                 n_params = model.count_parameters()
                 print(f"  Parameters: {n_params['trainable']:,} trainable")
 
-                val_mapeauc, best_epoch = train_model(
-                    model, train_loader, val_data, y_scaler, Y_val_raw,
+                best_unknown, best_normal, best_epoch = train_model(
+                    model, train_loader, X_cont_val_std, val_cat_dict,
+                    y_scaler, Y_val, Y_mask_val,
+                    device=DEVICE,
                     epochs=500 if not quick_mode else 50,
                     lr=lr, early_stop_patience=30 if not quick_mode else 10,
                     verbose=True
                 )
 
-                score = max(100.0, 5000.0 * val_mapeauc)
-                print(f"  Result: MAPEAUC={val_mapeauc:.6f} Score={score:.1f} "
-                      f"(epoch {best_epoch})")
+                unknown_score = 5000.0 * best_unknown
+                normal_score = 5000.0 * best_normal
+                print(f"  Result: best_unknown_mapeauc={best_unknown:.6f} "
+                      f"(Score={unknown_score:.1f})  "
+                      f"best_normal_at_this_epoch={best_normal:.6f} "
+                      f"(Score={normal_score:.1f})  epoch={best_epoch}")
 
-                if val_mapeauc > best_mapeauc_overall:
-                    best_mapeauc_overall = val_mapeauc
+                if best_unknown > best_unknown_mapeauc_overall:
+                    best_unknown_mapeauc_overall = best_unknown
                     best_config = (hidden_dim, n_blocks, dropout)
                     best_model = model
-                    print(f"  [NEW BEST]")
+                    print(f"  [NEW BEST by forced-unknown MAPEAUC]")
 
     # ================================================================
     # Step 9: Export weights
@@ -611,8 +634,8 @@ def main():
 
     best_hidden, best_blocks, best_dropout = best_config
     print(f"  Best config: H={best_hidden}, blocks={best_blocks}, dropout={best_dropout}")
-    print(f"  Best MAPEAUC: {best_mapeauc_overall:.6f}")
-    print(f"  Best Score:   {max(100.0, 5000.0 * best_mapeauc_overall):.1f}")
+    print(f"  Best forced-unknown MAPEAUC: {best_unknown_mapeauc_overall:.6f}")
+    print(f"  Best forced-unknown Score:   {5000.0 * best_unknown_mapeauc_overall:.1f}")
 
     export_weights(best_model, MODEL_DIR, cont_scaler, y_scaler)
 
@@ -624,7 +647,7 @@ def main():
             'hidden_dim': best_hidden,
             'n_blocks': best_blocks,
             'dropout': best_dropout,
-            'val_mapeauc': float(best_mapeauc_overall),
+            'val_forced_unknown_mapeauc': float(best_unknown_mapeauc_overall),
         }, f, indent=2)
 
     # ================================================================
@@ -684,8 +707,8 @@ def main():
     print(f"  Total time:   {total_time:.1f}s ({total_time/60:.1f} min)")
     print(f"  Device:       {DEVICE}")
     print(f"  Best config:  H={best_hidden}, blocks={best_blocks}, dropout={best_dropout}")
-    print(f"  Val MAPEAUC:  {best_mapeauc_overall:.6f}")
-    print(f"  Val Score:    {max(100.0, 5000.0 * best_mapeauc_overall):.1f}")
+    print(f"  Val forced-unknown MAPEAUC:  {best_unknown_mapeauc_overall:.6f}")
+    print(f"  Val forced-unknown Score:    {5000.0 * best_unknown_mapeauc_overall:.1f}")
 
     # List saved files
     print(f"\n  Model files ({MODEL_DIR}/):")
@@ -700,7 +723,7 @@ def main():
             size_str = f'{size_bytes} B'
         print(f"    {fn:<35s} {size_str:>12s}")
 
-    return best_mapeauc_overall
+    return best_unknown_mapeauc_overall
 
 
 if __name__ == '__main__':
