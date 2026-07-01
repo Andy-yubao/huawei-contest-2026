@@ -2,6 +2,7 @@
 
 Usage:
   python p1_predict/train_torch.py                 # default training
+  python p1_predict/train_torch.py --seed=2026     # fixed-seed training
   python p1_predict/train_torch.py --grid           # grid search over hyperparams
   python p1_predict/train_torch.py --quick           # fast test with reduced data
 
@@ -20,6 +21,7 @@ import os
 import sys
 import json
 import time
+import random
 
 # Add parent to path for imports
 sys.path.insert(0, os.path.dirname(__file__))
@@ -39,15 +41,56 @@ from validation_protocol import (
     split_by_prediction_date, build_train_only_vocabs, validate_dual_mode
 )
 
+# ============================================================================
+# Reproducibility
+# ============================================================================
+SEED = 2026
+
+
+def set_seed(seed: int, verbose: bool = True) -> None:
+    """Set all random seeds and configure CUDA for deterministic behaviour.
+
+    Args:
+      seed: integer seed for all random number generators.
+      verbose: print seed configuration to stdout.
+    """
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(seed)
+        torch.backends.cudnn.deterministic = True
+        torch.backends.cudnn.benchmark = False
+
+    # Note: torch.use_deterministic_algorithms(True) is deliberately NOT set
+    # because some CUDA ops (e.g. index_select backward) warn under it and
+    # the current model does not require bitwise-deterministic gradients.
+
+    if verbose:
+        print(f"[seed] seed={seed}")
+        print(f"[seed] random, numpy, torch, torch.cuda all seeded")
+        print(f"[seed] cudnn.deterministic={torch.backends.cudnn.deterministic}")
+        print(f"[seed] cudnn.benchmark={torch.backends.cudnn.benchmark}")
+
+
+def print_environment() -> None:
+    """Print runtime environment info (versions, device)."""
+    print(f"[env] Python:     {sys.version.split()[0]}")
+    print(f"[env] PyTorch:    {torch.__version__}")
+    print(f"[env] NumPy:      {np.__version__}")
+    if torch.cuda.is_available():
+        print(f"[env] CUDA:       {torch.version.cuda}")
+        print(f"[env] cuDNN:      {torch.backends.cudnn.version()}")
+        print(f"[env] Device:     {torch.cuda.get_device_name(0)}")
+        print(f"[env] VRAM:       {torch.cuda.get_device_properties(0).total_memory / 1024**3:.1f} GB")
+    else:
+        print(f"[env] CUDA:       not available")
+
 # Paths
 MODEL_DIR = os.path.join(os.path.dirname(__file__), 'model')
 
 # Device
 DEVICE = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
-print(f"Device: {DEVICE}")
-if DEVICE.type == 'cuda':
-    print(f"GPU: {torch.cuda.get_device_name(0)}")
-    print(f"VRAM: {torch.cuda.get_device_properties(0).total_memory / 1024**3:.1f} GB")
 
 
 # ============================================================================
@@ -292,10 +335,18 @@ def main():
     # Parse args
     grid_mode = '--grid' in sys.argv
     quick_mode = '--quick' in sys.argv
+    seed = SEED  # default
     max_samples = None
     for arg in sys.argv[1:]:
-        if arg.startswith('--max-samples='):
+        if arg.startswith('--seed='):
+            seed = int(arg.split('=')[1])
+        elif arg.startswith('--max-samples='):
             max_samples = int(arg.split('=')[1])
+
+    # Set seeds and print environment BEFORE any random operations
+    set_seed(seed)
+    print_environment()
+    print(f"Device: {DEVICE}")
 
     if quick_mode:
         if max_samples is None:
@@ -536,6 +587,10 @@ def main():
 
     batch_size = 64
 
+    # Fixed-seed generator for deterministic shuffle
+    g = torch.Generator()
+    g.manual_seed(seed)
+
     train_dataset = TrafficDataset(
         X_cont_train_std, Y_train_std, Y_mask_train,
         cell_train, scene_train, weather_train, hour_train, dow_train
@@ -543,7 +598,8 @@ def main():
     train_loader = DataLoader(
         train_dataset, batch_size=batch_size, shuffle=True,
         collate_fn=collate_batch, pin_memory=True,
-        num_workers=0  # Windows: avoid multiprocessing issues
+        num_workers=0,  # Windows: avoid multiprocessing issues
+        generator=g,
     )
 
     # Validation categorical indices dict (for dual-mode validation)
@@ -644,6 +700,7 @@ def main():
     # Save hyperparams
     with open(os.path.join(MODEL_DIR, 'best_config.json'), 'w') as f:
         json.dump({
+            'seed': seed,
             'hidden_dim': best_hidden,
             'n_blocks': best_blocks,
             'dropout': best_dropout,
@@ -651,51 +708,118 @@ def main():
         }, f, indent=2)
 
     # ================================================================
-    # Step 10: Verify NumPy forward pass
+    # Step 10: Verify NumPy forward pass (strengthened — both modes)
     # ================================================================
     print("\n" + "=" * 60)
-    print("  Step 10: Verifying NumPy forward pass")
+    print("  Step 10: Verifying NumPy forward pass (standardised + postprocessed)")
     print("=" * 60)
 
-    best_model.eval()
-    sample_cont = torch.from_numpy(X_cont_val_std[:5]).float().to(DEVICE)
-    cat_sample = {
-        'cell_idx': torch.from_numpy(cell_val[:5]).long().to(DEVICE),
-        'scene_idx': torch.from_numpy(scene_val[:5]).long().to(DEVICE),
-        'weather_idx': torch.from_numpy(weather_val[:5]).long().to(DEVICE),
-        'hour_idx': torch.from_numpy(hour_val[:5]).long().to(DEVICE),
-        'dow_idx': torch.from_numpy(dow_val[:5]).long().to(DEVICE),
-    }
-
-    with torch.no_grad():
-        torch_out = best_model(sample_cont, cat_sample).cpu().numpy()
-
-    # Now run NumPy inference on the same samples
     from importlib import reload
     sys.path.insert(0, MODEL_DIR)
     import function
     function = reload(function)
 
-    # Use the NumPy model
     np_model = function.TabularResNetNumpy()
     np_model.load(MODEL_DIR)
 
-    np_cont = X_cont_val_std[:5].astype(np.float64)
-    np_cat = {
-        'cell_idx': cell_val[:5].astype(np.int64),
-        'scene_idx': scene_val[:5].astype(np.int64),
-        'weather_idx': weather_val[:5].astype(np.int64),
-        'hour_idx': hour_val[:5].astype(np.int64),
-        'dow_idx': dow_val[:5].astype(np.int64),
-    }
-    np_out = np_model.forward(np_cont, np_cat)
+    def _check_consistency(mode_label, cell_idx_for_np):
+        """Compare PyTorch and NumPy outputs at standardised AND postprocessed levels."""
+        best_model.eval()
 
-    max_diff = np.max(np.abs(torch_out - np_out))
-    print(f"  Max |torch - numpy|: {max_diff:.2e}")
-    if max_diff > 0.1:
-        print(f"  [WARN] Large discrepancy! Check NumPy implementation.")
-    else:
-        print(f"  [OK] Forward pass verified")
+        # Build PyTorch inputs
+        torch_cont = torch.from_numpy(X_cont_val_std[:5]).float().to(DEVICE)
+        torch_cat = {
+            'cell_idx': torch.from_numpy(cell_idx_for_np[:5].astype(np.int64)).long().to(DEVICE),
+            'scene_idx': torch.from_numpy(scene_val[:5].astype(np.int64)).long().to(DEVICE),
+            'weather_idx': torch.from_numpy(weather_val[:5].astype(np.int64)).long().to(DEVICE),
+            'hour_idx': torch.from_numpy(hour_val[:5].astype(np.int64)).long().to(DEVICE),
+            'dow_idx': torch.from_numpy(dow_val[:5].astype(np.int64)).long().to(DEVICE),
+        }
+
+        with torch.no_grad():
+            torch_std = best_model(torch_cont, torch_cat).cpu().numpy()
+
+        # Build NumPy inputs
+        np_cont = X_cont_val_std[:5].astype(np.float64)
+        np_cat = {
+            'cell_idx': cell_idx_for_np[:5].astype(np.int64),
+            'scene_idx': scene_val[:5].astype(np.int64),
+            'weather_idx': weather_val[:5].astype(np.int64),
+            'hour_idx': hour_val[:5].astype(np.int64),
+            'dow_idx': dow_val[:5].astype(np.int64),
+        }
+        np_std = np_model.forward(np_cont, np_cat)
+
+        # ---- Standardised-level check ----
+        abs_diff_std = np.abs(torch_std - np_std)
+        max_abs_std = float(np.max(abs_diff_std))
+        mean_abs_std = float(np.mean(abs_diff_std))
+
+        # Relative difference (avoid div-by-zero)
+        denom = np.maximum(np.abs(torch_std), 1e-10)
+        rel_diff_std = abs_diff_std / denom
+        max_rel_std = float(np.max(rel_diff_std))
+
+        print(f"\n  [{mode_label}] Standardised output:")
+        print(f"    max  |torch - numpy| = {max_abs_std:.6e}")
+        print(f"    mean |torch - numpy| = {mean_abs_std:.6e}")
+        print(f"    max  relative diff   = {max_rel_std:.6e}")
+
+        if max_abs_std > 1e-4:
+            # Report error distribution before failing
+            flat_abs = abs_diff_std.flatten()
+            p50 = float(np.percentile(flat_abs, 50))
+            p90 = float(np.percentile(flat_abs, 90))
+            p99 = float(np.percentile(flat_abs, 99))
+            worst_idx = int(np.argmax(flat_abs))
+            print(f"    [ERROR DETAIL] percentiles: P50={p50:.6e} P90={p90:.6e} P99={p99:.6e}")
+            print(f"    [ERROR DETAIL] worst element index={worst_idx} "
+                  f"torch={torch_std.flatten()[worst_idx]:.8f} "
+                  f"numpy={np_std.flatten()[worst_idx]:.8f}")
+            raise RuntimeError(
+                f'[{mode_label}] PyTorch/NumPy standardised-output max absolute difference '
+                f'{max_abs_std:.6e} exceeds threshold 1e-4. '
+                f'The exported model is NOT usable for submission.'
+            )
+
+        # ---- Inverse-transform + postprocess check ----
+        torch_raw = y_scaler.inverse_transform(torch_std)
+        torch_post = np.maximum(torch_raw, 0.0)  # same as postprocess_predictions
+
+        np_raw = y_scaler.inverse_transform(np_std)
+        np_post = np.maximum(np_raw, 0.0)
+
+        abs_diff_post = np.abs(torch_post - np_post)
+        max_abs_post = float(np.max(abs_diff_post))
+
+        print(f"  [{mode_label}] Postprocessed output:")
+        print(f"    max  |torch - numpy| = {max_abs_post:.6e}")
+
+        if max_abs_post > 1e-4:
+            raise RuntimeError(
+                f'[{mode_label}] PyTorch/NumPy postprocessed-output max absolute difference '
+                f'{max_abs_post:.6e} exceeds threshold 1e-4.'
+            )
+
+        print(f"  [{mode_label}] OK — within 1e-4 threshold")
+
+        return {
+            'max_abs_std': max_abs_std,
+            'mean_abs_std': mean_abs_std,
+            'max_rel_std': max_rel_std,
+            'max_abs_post': max_abs_post,
+        }
+
+    # Normal-cell check
+    normal_consistency = _check_consistency('normal-cell', cell_val.astype(np.int64))
+
+    # Forced-unknown-cell check (all cell_idx = 0)
+    forced_cell_idx = np.zeros_like(cell_val, dtype=np.int64)
+    forced_consistency = _check_consistency('forced-unknown-cell', forced_cell_idx)
+
+    print(f"\n  [summary] PyTorch/NumPy consistency verified for both modes")
+    print(f"  [summary] Standardised:  max_abs = {max(normal_consistency['max_abs_std'], forced_consistency['max_abs_std']):.6e}")
+    print(f"  [summary] Postprocessed: max_abs = {max(normal_consistency['max_abs_post'], forced_consistency['max_abs_post']):.6e}")
 
     # ================================================================
     # Done
@@ -704,6 +828,7 @@ def main():
     print(f"\n{'='*60}")
     print(f"  Training complete")
     print(f"{'='*60}")
+    print(f"  Seed:         {seed}")
     print(f"  Total time:   {total_time:.1f}s ({total_time/60:.1f} min)")
     print(f"  Device:       {DEVICE}")
     print(f"  Best config:  H={best_hidden}, blocks={best_blocks}, dropout={best_dropout}")

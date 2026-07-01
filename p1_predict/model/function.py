@@ -18,6 +18,11 @@ try:
 except ImportError:
     from history_imputation import fill_history_nil
 
+try:
+    from .prediction_postprocess import postprocess_predictions
+except ImportError:
+    from prediction_postprocess import postprocess_predictions
+
 # ============================================================================
 # 0. Time utilities
 # ============================================================================
@@ -603,7 +608,8 @@ def predict():
         pred_std = model.forward(cont_std, cat_dict)
 
         # Inverse standardize + clip
-        pred_raw = np.maximum(pred_std * target_sigma + target_mu, 0.0)
+        pred_raw = pred_std * target_sigma + target_mu
+        pred_raw = postprocess_predictions(pred_raw)
 
         pred_24h = pred_raw.reshape(24, 4)
         output_times = generate_output_times(times[-1], n=24)

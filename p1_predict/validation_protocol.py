@@ -9,11 +9,23 @@ Provides:
 from __future__ import annotations
 
 import numpy as np
+import os
+import sys
 
 try:
     from .evaluation import compute_mapeauc
 except ImportError:
     from evaluation import compute_mapeauc
+
+# Import shared post-processing (lives in the submission model/ directory)
+_this_dir = os.path.dirname(os.path.abspath(__file__))
+_model_dir = os.path.join(_this_dir, 'model')
+if _model_dir not in sys.path:
+    sys.path.insert(0, _model_dir)
+try:
+    from prediction_postprocess import postprocess_predictions
+except ImportError:
+    from model.prediction_postprocess import postprocess_predictions
 
 
 # ============================================================================
@@ -189,6 +201,7 @@ def _validate_one_mode(model, X_cont, Y_raw, Y_mask, cat_dict, y_scaler,
         pred_std = model(X_tensor, cat).cpu().numpy()
 
     pred_raw = y_scaler.inverse_transform(pred_std)
+    pred_raw = postprocess_predictions(pred_raw)
 
     # Reshape to hourly [Nx24, 4] for MAPEAUC
     Y_hourly = Y_raw.reshape(-1, 4)
