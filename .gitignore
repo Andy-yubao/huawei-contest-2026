@@ -22,27 +22,6 @@ CLAUDE.local.md
 # Generated ZIPs
 *.zip
 
-# PyTorch checkpoints (too large, not needed for submission)
-*.pt
-*.pth
-*.ckpt
-checkpoints/
-runs/
-logs/
-
-# Raw competition data (downloaded separately)
-线上阶段数据集/AI数据集/train_data.csv
-线上阶段数据集/AI数据集/test_data.csv
-线上阶段数据集/AI数据集/parameter.csv
-线上阶段数据集/AI数据集/weather.csv
-
-# Generated output (created at inference time)
-**/results.csv
-
-# Test output artifacts
-test_out*.txt
-test_err*.txt
-
 # IDE and OS
 .vscode/
 .idea/
