@@ -14,6 +14,14 @@
 | `example_all/` | 官方示例代码 | 参考接口格式 |
 | `docs/superpowers/specs/2026-06-30-contest-development-design.md` | **完整设计文档（旧，待更新）** | 参考用 |
 
+## 动态状态（优先于本文档中的历史描述）
+
+| 文档 | 内容 | 何时查阅 |
+|---|---|---|
+| `docs/P1_STATUS.md` | 当前P1状态、可信基线、未解决问题、下一阶段任务 | **每次开始P1工作前** |
+| `docs/P1_EXPERIMENTS.md` | 所有实验记录（含commit、参数、结果、是否可信） | 涉及训练或对比模型时 |
+| `docs/P1_DECISIONS.md` | 已确认的长期设计决策（不可擅自推翻） | **每次开始P1工作前** |
+
 ## ⚠️ 核心规则（每次编码前确认）
 
 ### 语言与入口
@@ -65,117 +73,47 @@ zip -r submit.zip model/ results.csv main.cpp function.cpp function.h
 
 ---
 
-## 🎯 线上分数（截至 2026-06-30）
+## 代理执行规则
 
-| 题目 | 得分 | 满分 | 占比 |
-|---|---|---|---|
-| **题目1** (AI预测) | **2975.89** | 5000 | 59.5% |
-| **题目2** (资源分配) | **692.21** | 未知 | — |
-| **合计** | **3668.10** | — | — |
+编码代理（Claude Code、ChatGPT Codex 等）的职责是实现和调试，不是擅自重新设计模型。
 
-> 前排总分约 8400，题目1满分 5000，题目2满分估计 ~4000。我们还有巨大提升空间。
-
----
-
-## 🧠 策略升级（2026-06-30 — 认知突破）
-
-### 核心发现
-**题目1 训练阶段无任何限制！** 之前误以为训练也必须用 numpy only，实际只有线上推理受限。训练可以 GPU + PyTorch + 任何第三方库。这彻底打开了天花板。
-
-### 题目1 新策略：离线重火力 + 线上轻推理
-
-| 组件 | 旧方案 (v1) | 新方案 (v2) |
-|---|---|---|
-| **训练框架** | NumPy 手写 SGD | PyTorch + CUDA (RTX 5080 16GB) |
-| **模型架构** | 单隐层 MLP (H=128) + Ridge | Deep Tabular ResNet (3-4层) 或 Deep MLP |
-| **类别特征** | One-Hot 编码（稀疏） | **nn.Embedding**（稠密实体嵌入） |
-| **归一化** | 仅 Z-score 输入 | BatchNorm / LayerNorm（线上 NumPy 实现） |
-| **正则化** | L2 权重衰减 | Dropout + L2 |
-| **优化器** | SGD + Momentum (手写) | **AdamW** + Cosine Annealing LR |
-| **损失函数** | MAE | **Huber Loss** 或可微 MAPE 近似 |
-| **特征工程** | 92维/h（滞后+聚合+天气+静态+交叉） | Embedding替代One-Hot + 差分特征 + 节假日标记 |
-| **推理** | `np.dot()` + `np.maximum()` | **同样简单**：`np.dot()` + 激活 + LayerNorm (NumPy公式极简) |
-
-**关键：任何由 Linear/ReLU/GELU/LayerNorm 组成的深层网络，用 NumPy 写前向推理不超过 20 行代码。**
-
-### 题目2 新策略：破除 SA 平原死锁
-
-| 组件 | 旧方案 (v1) | 新方案 (v2) |
-|---|---|---|
-| **SA 迭代** | 20K | **500K+**（修复性能瓶颈后） |
-| **目标函数** | 纯 T = Σ min(buf, bufCap) | **次级目标微扰**：T + 1e-5 × Σ bufCap |
-| **波束选择** | Phase B 贪心固定 | **Beam-Mutation 融入 SA 循环**（联合优化） |
-| **诊断** | 无 | 需要 Profiling 找出 20K 如此慢的原因 |
+1. **用户给出的阶段规格高于代理自己的优化建议。** 即使代理认为有更好的架构/损失/特征，也必须先报告并等待批准，不得自行替换。
+2. **发现规格与代码冲突时停止并报告**，不要猜测意图后继续。
+3. **不得顺手修改任务范围外的问题**（如"顺便优化了特征"、"顺手改了验证切分"）。
+4. **不得在没有明确批准时开始长时间训练**（>1分钟的GPU训练）。
+5. **每次完成后必须报告**：修改了哪些文件、运行了哪些测试、是否有未解决的问题。
+6. **所有模型设计决策由用户提供**，代理负责正确实现、调试和验证。
 
 ---
 
-## 项目文件结构（更新后）
+## 项目文件结构
 
 ```
 Huawei_contest/
-├── AGENTS.md
-├── docs/
-│   ├── 01_overview.md
-│   ├── 02_problem1_ai_predict.md
-│   ├── 03_problem2_scheduling.md
-│   └── superpowers/specs/
-│       └── 2026-06-30-contest-development-design.md
-├── constraints.md
-├── schema.md
-├── example_all/
-├── 线上阶段数据集/
-├── p1_predict/                  # 题目1（训练管线不提交，model/ 提交）
-│   ├── train_numpy.py           #   [旧] NumPy训练管线 (v1, 已弃用)
-│   ├── data_pipeline.py         #   数据加载清洗
-│   ├── feature_engineering.py   #   特征构建 (v1)
-│   ├── ridge_model.py           #   Ridge训练
-│   ├── mlp_model.py             #   MLP训练 (手写SGD, v1)
-│   ├── ensemble.py              #   集成
-│   ├── evaluation.py            #   MAPEAUC计算
-│   ├── train_torch.py           #   [新] PyTorch训练管线 (v2) ← GPU训练入口
-│   ├── model_torch.py           #   [新] PyTorch模型定义 (Embedding+ResNet)
-│   ├── model/                   #   ← 提交目录（小写m）
-│   │   ├── main.py              #     入口
-│   │   ├── function.py          #     纯NumPy推理（含LayerNorm等）
-│   │   └── *.npy, *.json        #     PyTorch导出的权重
-│   └── results.csv
-├── p2_schedule/                 # 题目2
+├── AGENTS.md              ← 共享规则（所有代理读取）
+├── CLAUDE.md              ← Claude Code 专属指令（导入 AGENTS.md）
+├── constraints.md         ← 硬约束（编码、目录、ZIP）
+├── schema.md              ← 精确 I/O 格式
+├── docs/                  ← 赛题文档 + P1_STATUS / P1_EXPERIMENTS / P1_DECISIONS
+├── p1_predict/            ← 题目1：训练管线（不提交）+ model/（提交）
+│   ├── train_numpy.py     ← [旧] NumPy 训练管线 (v1, 已弃用)
+│   ├── train_torch.py     ← [新] PyTorch 训练管线 (v2) — GPU 训练入口
+│   ├── model_torch.py     ← [新] PyTorch 模型定义
+│   ├── model/             ← 提交目录（小写m）
+│   │   ├── main.py        ← 推理入口（纯 NumPy）
+│   │   ├── function.py    ← 推理核心（纯 NumPy）
+│   │   └── *.npy, *.json  ← 导出权重和元数据
+│   └── ...
+├── p2_schedule/           ← 题目2：C++ 求解器
 │   ├── main.cpp
-│   ├── function.cpp             #   ← 待升级：次级目标 + Beam-SA联合 + 性能Profiling
+│   ├── function.cpp
 │   ├── function.h
 │   └── test_cases/
-└── tools/
-    ├── submit_pack.py
-    └── validate_output.py
+├── tools/                 ← 打包和验证脚本
+│   ├── submit_pack.py
+│   └── validate_output.py
+└── 线上阶段数据集/        ← 竞赛数据（禁止修改）
 ```
-
----
-
-## 🔄 当前进度与下一步
-
-### 已完成
-✅ v1 全管线（NumPy训练 + C++ SA），线上 3668.10 分
-✅ GPU 环境确认：RTX 5080 16GB, CUDA 13.2
-✅ 策略突破：认识到训练阶段无限制
-
-### 下一步（按优先级）
-
-| 优先级 | 题目 | 行动 | 预期收益 |
-|---|---|---|---|
-| **🔴 P0** | P1 | **搭建 PyTorch 训练管线**（Embedding + Deep ResNet + AdamW） | MAPEAUC 0.59 → 0.75+ (Score → 3750+) |
-| **🔴 P0** | P2 | **SA 次级目标微扰**（+ 1e-5 × Σ bufCap 打破平原死锁） | 跳出局部最优 |
-| **🟡 P1** | P1 | 特征工程升级（Embedding替代One-Hot、差分特征、节假日标记） | 模型表达能力飞跃 |
-| **🟡 P1** | P2 | Profiling + 性能优化 → 拉升 SA 迭代至 500K+ | 搜索空间覆盖 ×25 |
-| **🟢 P2** | P2 | Beam-Mutation 融入 SA 循环（波束+用户联合优化） | 解空间尺度飞跃 |
-
-### 目标分数
-- **题目1**：2975 → 4000+（MAPEAUC 0.8+）
-- **题目2**：692 → 1500+（SA 次级目标 + 500K 迭代）
-- **合计**：3668 → 5500+
-- **最终目标**：接近前排 8400
-
-### 训练提醒
-> ⚠️ 开始 PyTorch 训练前告知用户，一起确认训练环境（torch+cuda 版本、超参等）。
 
 ---
 

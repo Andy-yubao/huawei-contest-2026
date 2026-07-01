@@ -3,9 +3,36 @@
 # Claude Code‑specific instructions
 
 ## Before every coding session
-- Read `docs/P1_STATUS.md` for current project state (if it exists).
-- Read `constraints.md` — encoding, directory names, and ZIP structure rules are non‑negotiable.
-- Do **not** modify `AGENTS.md` unless the user explicitly asks.
+
+### Always read
+- `docs/P1_STATUS.md` — current P1 state, trusted baseline, unresolved issues, next task.
+- `docs/P1_DECISIONS.md` — binding design decisions; do not reverse without approval.
+- `constraints.md` — encoding, directory names, and ZIP structure rules are non‑negotiable.
+
+### Read when training or comparing models
+- `docs/P1_EXPERIMENTS.md` — all experiment records, trusted/untrusted markers.
+
+### Do NOT modify
+- `AGENTS.md` unless the user explicitly asks.
+- Raw CSV data files under `线上阶段数据集/`.
+
+## Claude Code / DeepSeek as implementation agent
+
+1. **You implement and debug — you do not redesign.** The user owns model architecture, loss function, validation protocol, and feature engineering decisions.
+2. **Do not unilaterally change** the model architecture, validation split, evaluation metric, or loss function.
+3. **If a specification is ambiguous or conflicts with the code, stop and report.** Do not guess.
+4. **Do not "fix" issues outside the task scope** (e.g., if asked to fix validation, do not also refactor features).
+5. **Do not start long‑running training** (>1 minute GPU) without explicit user approval.
+6. **Report after every logical chunk:** files changed, tests run, commands executed, unresolved issues.
+
+## Stage completion checklist
+
+After completing a logical stage:
+1. Update `docs/P1_STATUS.md` with new progress, test results, and current stage.
+2. If any training or benchmarking was done, update `docs/P1_EXPERIMENTS.md`.
+3. If a long‑term design decision was made, update `docs/P1_DECISIONS.md`.
+4. Run `git status` and commit all related changes.
+5. Push to the current branch.
 
 ## Rules of engagement
 1. **One stage at a time.** Do not jump ahead to later phases without approval.
