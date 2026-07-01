@@ -1,0 +1,16 @@
+{
+  "n_blocks": 3,
+  "hidden_dim": 256,
+  "cont_dim": 71,
+  "n_hours": 24,
+  "per_hour_dim": 105,
+  "input_dim": 2520,
+  "output_dim": 96,
+  "emb_dims": {
+    "cell": 16,
+    "scene": 8,
+    "weather": 2,
+    "hour": 4,
+    "dow": 4
+  }
+}

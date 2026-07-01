@@ -1,0 +1,6 @@
+{
+  "hidden_dim": 256,
+  "n_blocks": 3,
+  "dropout": 0.2,
+  "val_mapeauc": 0.6583404987102321
+}
