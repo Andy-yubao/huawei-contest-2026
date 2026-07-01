@@ -18,6 +18,7 @@
 
 | Run ID | Commit | Date | Validation scheme | Model | Change | MAPEAUC | Score | R0.2 | R0.3 | R0.4 | R0.5 | Trusted | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| p1-v2-clean-seed2026 | b974182 (training code), recorded in branch p1/stage4-clean-v2-baseline | 2026-07-02 | Prediction date ≥ 2024-08-15 (date-isolated, dual-mode) | TabularResNet H=256 B=3 D=0.2 | Clean v2 baseline (Stage 4) | 0.672407 (forced-unknown), 0.668760 (normal) | 3362.04 | 0.417558 | 0.643285 | 0.778393 | 0.850393 | ✅ Yes | seed=2026; early stop epoch 9/39; below 0.743290 baseline by 0.070883; log: docs/runs/p1_v2_clean_seed2026.log |
 | baseline-7d-median | N/A (reproduced after Stage 1–2, before Git tracking) | 2026-07-01 | Prediction date ≥ 2024-08-15 | Recent-7-day same-hour median | N/A (baseline) | 0.743290 | 3716.45 | 0.515463 | 0.724870 | 0.836531 | 0.896296 | ✅ Yes | 2920 val samples; clean date split |
 | baseline-14d-median | N/A (reproduced after Stage 1–2, before Git tracking) | 2026-07-01 | Prediction date ≥ 2024-08-15 | 14-day same-hour median | N/A (baseline) | 0.741000 | 3705.00 | — | — | — | — | ✅ Yes | Clean date split |
 | v2-internal | pre-clean-pipeline | ~2026-06-30 | Sample-level 80/20 | Deep MLP + Embedding + ResNet blocks | v1→v2 architecture | ~0.6583 | — | — | — | — | — | ❌ No | Time axis string-sorted; labels filled before split; Cell Embedding on known cells only |

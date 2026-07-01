@@ -1,11 +1,11 @@
 # P1 Current Status
 
-> Last updated: 2026-07-01
+> Last updated: 2026-07-02
 
 ## Current stage
 
-**Stage 3 completed.** Validation protocol repaired: date-isolated split + dual-mode (normal/forced-unknown) evaluation.
-**Next stage:** Retrain v2 from scratch on the clean pipeline (no architecture or feature changes).
+**Stage 4 completed.** Clean v2 baseline trained with fixed seed 2026 on the repaired pipeline.
+**Next stage:** Review clean-v2 result and decide the first controlled ablation.
 
 ## Trusted invariants
 
@@ -26,6 +26,18 @@
 | R0.3 | 0.724870 |
 | R0.4 | 0.836531 |
 | R0.5 | 0.896296 |
+
+### Stage 4 -- Clean v2 baseline
+
+- Repaired 3 pre-training consistency issues: shared prediction post-processing, fixed random seed (2026), strengthened PyTorch/NumPy verification (1e-4 threshold, dual-mode).
+- Trained TabularResNet H=256 B=3 D=0.2 with clean date-isolated split.
+- Best forced-unknown MAPEAUC: **0.672407** (Score: 3362.04) at epoch 9.
+- Best normal MAPEAUC at same epoch: 0.668760 (Score: 3343.80).
+- **Below 7-day median baseline by 0.070883** (baseline: 0.743290).
+- PyTorch/NumPy consistency: standardised max_abs=4.00e-07, postprocessed max_abs=9.37e-06 (both < 1e-4).
+- Training code commit: b974182.
+- 51 automated tests passing (40 Stage 1-3 + 11 Stage 4).
+- Log: docs/runs/p1_v2_clean_seed2026.log
 
 ## Completed work
 
@@ -59,6 +71,16 @@
 - New modules: `validation_protocol.py` (split + dual-mode validation), `test_validation_protocol.py` (18 tests).
 - 40 total tests passing.
 
+### Stage 4 -- Pre-training repairs + clean v2 baseline
+
+- Created shared `prediction_postprocess.py` — validation and inference use the same `postprocess_predictions()`.
+- Fixed random seed: seed=2026, configures random/numpy/torch/cuda, CUDA deterministic mode, explicit DataLoader generator.
+- Strengthened PyTorch/NumPy consistency: checks both normal and forced-unknown modes, threshold 1e-4, throws on failure, compares both standardised and postprocessed outputs.
+- Trained clean v2: TabularResNet H=256 B=3 D=0.2, forced-unknown MAPEAUC=0.672407 at epoch 9.
+- Below 7-day median baseline (0.743290) by 0.070883.
+- Pytorch/NumPy consistency: standardised max_abs=4.00e-07, postprocessed max_abs=9.37e-06.
+- 51 total tests passing (11 new Stage 4 tests).
+
 ## Best trusted baseline
 
 Full prediction-date split:
@@ -73,19 +95,16 @@ Full prediction-date split:
 
 ## Unresolved issues
 
-1. **Cell Embedding leakage (partially addressed)** -- validation cells are known; forced-unknown mode now provides worst-case estimate.
-2. **lag1/2/3 semantics** -- semantically inaccurate for direct 24-step prediction.
-3. **All-NIL test history** -- currently filled with zeros. Better fallback needed.
-4. **Weather year anomaly** -- some weather rows appear to have year 2014 instead of 2024.
-5. **v2 model not yet retrained** on the clean pipeline. Existing v2 results predate Stages 1-3.
+1. **v2 baseline below 7-day median** -- forced-unknown MAPEAUC 0.672407 vs baseline 0.743290 (gap 0.070883). Model does not outperform simple heuristic on this split.
+2. **Cell Embedding leakage (partially addressed)** -- validation cells are known; forced-unknown mode now provides worst-case estimate. Forced-unknown MAPEAUC (0.672407) slightly higher than normal (0.668760) — unexpected; suggests cell embedding may be unhelpful for current training cells.
+3. **lag1/2/3 semantics** -- semantically inaccurate for direct 24-step prediction.
+4. **All-NIL test history** -- currently filled with zeros. Better fallback needed.
+5. **Weather year anomaly** -- some weather rows appear to have year 2014 instead of 2024.
 
 ## Next approved task
 
-**Retrain v2 from scratch on the clean pipeline:**
-- Use date-isolated split and dual-mode validation from Stage 3.
-- No architecture or feature changes -- same model structure, embeddings, hidden_dim, blocks, dropout.
-- Report both normal-cell and forced-unknown-cell MAPEAUC.
-- Primary success criterion: forced-unknown MAPEAUC must exceed baseline (0.743290).
+**Review clean-v2 result and decide the first controlled ablation.**
+Do NOT unilaterally architect a new model. The user will decide the next experiment based on the Stage 4 result.
 
 ## Trusted / untrusted results
 
@@ -95,6 +114,8 @@ Full prediction-date split:
 |---|---|---|---|
 | Recent-7-day same-hour median | 0.743290 | 3716.45 | Clean date split; no model leakage |
 | 14-day same-hour median | 0.741000 | 3705.00 | Clean date split; no model leakage |
+| p1-v2-clean-seed2026 (forced-unknown) | 0.672407 | 3362.04 | Stage 4; seed=2026; clean date split; dual-mode; below baseline |
+| p1-v2-clean-seed2026 (normal) | 0.668760 | 3343.80 | Stage 4; seed=2026; clean date split; dual-mode |
 
 ### Warning Historical -- not trusted as model benchmarks
 

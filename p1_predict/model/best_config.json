@@ -1,6 +1,7 @@
 {
+  "seed": 2026,
   "hidden_dim": 256,
   "n_blocks": 3,
   "dropout": 0.2,
-  "val_mapeauc": 0.6583404987102321
+  "val_forced_unknown_mapeauc": 0.6724073910352755
 }

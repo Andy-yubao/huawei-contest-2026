@@ -1,0 +1,1144 @@
+[seed] seed=2026
+[seed] random, numpy, torch, torch.cuda all seeded
+[seed] cudnn.deterministic=True
+[seed] cudnn.benchmark=False
+[env] Python:     3.10.20
+[env] PyTorch:    2.12.0.dev20260408+cu128
+[env] NumPy:      2.2.6
+[env] CUDA:       12.8
+[env] cuDNN:      92000
+[env] Device:     NVIDIA GeForce RTX 5080 Laptop GPU
+[env] VRAM:       15.9 GB
+Device: cuda
+
+============================================================
+  Step 1: Loading data
+============================================================
+[load_train_data] Loaded 736 cells, 527760 total records
+[load_parameter] Loaded 929 cells
+[load_weather] Loaded 63 days
+  Load time: 6.5s
+
+============================================================
+  Step 2: Generating sliding window samples
+============================================================
+[build_masked_training_windows] Skipped cell=2062 start=2024/7/20 0:00: non-contiguous timestamps: 2024-07-20T23->2024-07-22T00 (25 hours)
+[build_masked_training_windows] Generated 11685 samples from 736 cells; skipped 1 of 11686 candidates
+  11685 raw samples
+
+============================================================
+  Step 3: Train / Validation split by prediction date
+============================================================
+[split_by_prediction_date] boundary = 2024-08-15
+  Train: 8765 samples, dates 2024-08-03 -> 2024-08-14
+  Val:   2920 samples, dates 2024-08-15 -> 2024-08-18
+  Overlap: none OK
+
+============================================================
+  Step 4: Building vocabularies (training cells only)
+============================================================
+[build_train_only_vocabs] cell=736 scene=24 weather=4
+  Cells: 736 (train only + UNKNOWN), Weather types: 4, Scenes: 24
+
+============================================================
+  Step 5: Building v2 features
+============================================================
+  [2337/11685] 147 cells seen, 2.9 ms/sample
+  [4674/11685] 294 cells seen, 2.9 ms/sample
+  [7011/11685] 442 cells seen, 2.9 ms/sample
+  [9348/11685] 589 cells seen, 2.9 ms/sample
+  [11685/11685] 735 cells seen, 2.9 ms/sample
+
+  Valid samples: 11685
+  X_cont shape: (11685, 24, 71) (151.9 MiB)
+  Y shape:      (11685, 96) (8.6 MiB)
+  Observed targets: 970052/1121760
+  Unique cells: 735
+  Feature time: 34.1s
+
+============================================================
+  Step 6: Applying train/val split to features
+============================================================
+  Train: 8765  Val: 2920
+
+============================================================
+  Step 7: Standardizing (fit on TRAIN only)
+============================================================
+  cont_scaler: mu¡Ê[-0.0992,71.9966], ¦Ò¡Ê[0.0112,23.1179]
+  y_scaler:    mu¡Ê[0.2874,29.8283], ¦Ò¡Ê[0.3817,28.9284]
+  target valid counts/dim: min=2185 max=8728 mean=7579.2
+
+============================================================
+  Step 8: Creating DataLoaders
+============================================================
+  Train batches: 137 ¡Á 64
+  Val samples:   2920
+
+============================================================
+  Step 9: Training
+============================================================
+
+  --------------------------------------------------
+  Training: H=256 B=3 D=0.2
+  --------------------------------------------------
+  Parameters: 1,080,484 trainable
+
+  --- Validation ---
+
+  [normal-cell]
+    R0.2       = 0.278260
+    R0.3       = 0.513058
+    R0.4       = 0.693714
+    R0.5       = 0.812324
+    MAPEAUC    = 0.574339
+    Score      = 2871.70
+    Valid hrs  = 56555
+
+  [forced-unknown-cell]
+    R0.2       = 0.276916
+    R0.3       = 0.511573
+    R0.4       = 0.691822
+    R0.5       = 0.811122
+    MAPEAUC    = 0.572858
+    Score      = 2864.29
+    Valid hrs  = 56555
+
+  [selection]
+    primary_metric = forced-unknown-cell MAPEAUC
+    primary_mapeauc = 0.572858
+  Epoch    0/500  loss=0.205963  unknown_mapeauc=0.572858  normal_mapeauc=0.574339  best_unknown=0.572858  lr=1.00e-03  patience=0/30
+
+  --- Validation ---
+
+  [normal-cell]
+    R0.2       = 0.333976
+    R0.3       = 0.566899
+    R0.4       = 0.726815
+    R0.5       = 0.829617
+    MAPEAUC    = 0.614327
+    Score      = 3071.63
+    Valid hrs  = 56555
+
+  [forced-unknown-cell]
+    R0.2       = 0.328866
+    R0.3       = 0.562833
+    R0.4       = 0.728459
+    R0.5       = 0.831368
+    MAPEAUC    = 0.612881
+    Score      = 3064.41
+    Valid hrs  = 56555
+
+  [selection]
+    primary_metric = forced-unknown-cell MAPEAUC
+    primary_mapeauc = 0.612881
+
+  --- Validation ---
+
+  [normal-cell]
+    R0.2       = 0.325418
+    R0.3       = 0.540801
+    R0.4       = 0.705101
+    R0.5       = 0.819379
+    MAPEAUC    = 0.597675
+    Score      = 2988.37
+    Valid hrs  = 56555
+
+  [forced-unknown-cell]
+    R0.2       = 0.316860
+    R0.3       = 0.541508
+    R0.4       = 0.716754
+    R0.5       = 0.837097
+    MAPEAUC    = 0.603055
+    Score      = 3015.27
+    Valid hrs  = 56555
+
+  [selection]
+    primary_metric = forced-unknown-cell MAPEAUC
+    primary_mapeauc = 0.603055
+
+  --- Validation ---
+
+  [normal-cell]
+    R0.2       = 0.366617
+    R0.3       = 0.589002
+    R0.4       = 0.744620
+    R0.5       = 0.845690
+    MAPEAUC    = 0.636482
+    Score      = 3182.41
+    Valid hrs  = 56555
+
+  [forced-unknown-cell]
+    R0.2       = 0.360463
+    R0.3       = 0.589957
+    R0.4       = 0.750119
+    R0.5       = 0.846786
+    MAPEAUC    = 0.636831
+    Score      = 3184.16
+    Valid hrs  = 56555
+
+  [selection]
+    primary_metric = forced-unknown-cell MAPEAUC
+    primary_mapeauc = 0.636831
+
+  --- Validation ---
+
+  [normal-cell]
+    R0.2       = 0.360746
+    R0.3       = 0.563363
+    R0.4       = 0.692547
+    R0.5       = 0.775139
+    MAPEAUC    = 0.597949
+    Score      = 2989.74
+    Valid hrs  = 56555
+
+  [forced-unknown-cell]
+    R0.2       = 0.361895
+    R0.3       = 0.554947
+    R0.4       = 0.674034
+    R0.5       = 0.750402
+    MAPEAUC    = 0.585320
+    Score      = 2926.60
+    Valid hrs  = 56555
+
+  [selection]
+    primary_metric = forced-unknown-cell MAPEAUC
+    primary_mapeauc = 0.585320
+
+  --- Validation ---
+
+  [normal-cell]
+    R0.2       = 0.353231
+    R0.3       = 0.568844
+    R0.4       = 0.717921
+    R0.5       = 0.811175
+    MAPEAUC    = 0.612793
+    Score      = 3063.96
+    Valid hrs  = 56555
+
+  [forced-unknown-cell]
+    R0.2       = 0.350243
+    R0.3       = 0.560622
+    R0.4       = 0.697233
+    R0.5       = 0.783326
+    MAPEAUC    = 0.597856
+    Score      = 2989.28
+    Valid hrs  = 56555
+
+  [selection]
+    primary_metric = forced-unknown-cell MAPEAUC
+    primary_mapeauc = 0.597856
+
+  --- Validation ---
+
+  [normal-cell]
+    R0.2       = 0.410980
+    R0.3       = 0.627761
+    R0.4       = 0.766281
+    R0.5       = 0.852002
+    MAPEAUC    = 0.664256
+    Score      = 3321.28
+    Valid hrs  = 56555
+
+  [forced-unknown-cell]
+    R0.2       = 0.408859
+    R0.3       = 0.641110
+    R0.4       = 0.781186
+    R0.5       = 0.855857
+    MAPEAUC    = 0.671753
+    Score      = 3358.77
+    Valid hrs  = 56555
+
+  [selection]
+    primary_metric = forced-unknown-cell MAPEAUC
+    primary_mapeauc = 0.671753
+
+  --- Validation ---
+
+  [normal-cell]
+    R0.2       = 0.404191
+    R0.3       = 0.606047
+    R0.4       = 0.733410
+    R0.5       = 0.812201
+    MAPEAUC    = 0.638962
+    Score      = 3194.81
+    Valid hrs  = 56555
+
+  [forced-unknown-cell]
+    R0.2       = 0.393369
+    R0.3       = 0.591619
+    R0.4       = 0.708125
+    R0.5       = 0.780019
+    MAPEAUC    = 0.618283
+    Score      = 3091.42
+    Valid hrs  = 56555
+
+  [selection]
+    primary_metric = forced-unknown-cell MAPEAUC
+    primary_mapeauc = 0.618283
+
+  --- Validation ---
+
+  [normal-cell]
+    R0.2       = 0.422067
+    R0.3       = 0.631368
+    R0.4       = 0.760127
+    R0.5       = 0.838936
+    MAPEAUC    = 0.663124
+    Score      = 3315.62
+    Valid hrs  = 56555
+
+  [forced-unknown-cell]
+    R0.2       = 0.405994
+    R0.3       = 0.606984
+    R0.4       = 0.723154
+    R0.5       = 0.794430
+    MAPEAUC    = 0.632641
+    Score      = 3163.20
+    Valid hrs  = 56555
+
+  [selection]
+    primary_metric = forced-unknown-cell MAPEAUC
+    primary_mapeauc = 0.632641
+
+  --- Validation ---
+
+  [normal-cell]
+    R0.2       = 0.420317
+    R0.3       = 0.634533
+    R0.4       = 0.768296
+    R0.5       = 0.851896
+    MAPEAUC    = 0.668760
+    Score      = 3343.80
+    Valid hrs  = 56555
+
+  [forced-unknown-cell]
+    R0.2       = 0.417558
+    R0.3       = 0.643285
+    R0.4       = 0.778393
+    R0.5       = 0.850393
+    MAPEAUC    = 0.672407
+    Score      = 3362.04
+    Valid hrs  = 56555
+
+  [selection]
+    primary_metric = forced-unknown-cell MAPEAUC
+    primary_mapeauc = 0.672407
+
+  --- Validation ---
+
+  [normal-cell]
+    R0.2       = 0.411175
+    R0.3       = 0.619592
+    R0.4       = 0.751587
+    R0.5       = 0.836018
+    MAPEAUC    = 0.654593
+    Score      = 3272.96
+    Valid hrs  = 56555
+
+  [forced-unknown-cell]
+    R0.2       = 0.404597
+    R0.3       = 0.622014
+    R0.4       = 0.754169
+    R0.5       = 0.832057
+    MAPEAUC    = 0.653209
+    Score      = 3266.05
+    Valid hrs  = 56555
+
+  [selection]
+    primary_metric = forced-unknown-cell MAPEAUC
+    primary_mapeauc = 0.653209
+
+  --- Validation ---
+
+  [normal-cell]
+    R0.2       = 0.400248
+    R0.3       = 0.607904
+    R0.4       = 0.741349
+    R0.5       = 0.827690
+    MAPEAUC    = 0.644298
+    Score      = 3221.49
+    Valid hrs  = 56555
+
+  [forced-unknown-cell]
+    R0.2       = 0.396623
+    R0.3       = 0.619698
+    R0.4       = 0.757369
+    R0.5       = 0.837256
+    MAPEAUC    = 0.652736
+    Score      = 3263.68
+    Valid hrs  = 56555
+
+  [selection]
+    primary_metric = forced-unknown-cell MAPEAUC
+    primary_mapeauc = 0.652736
+
+  --- Validation ---
+
+  [normal-cell]
+    R0.2       = 0.405517
+    R0.3       = 0.618336
+    R0.4       = 0.756998
+    R0.5       = 0.846786
+    MAPEAUC    = 0.656909
+    Score      = 3284.55
+    Valid hrs  = 56555
+
+  [forced-unknown-cell]
+    R0.2       = 0.396729
+    R0.3       = 0.620918
+    R0.4       = 0.759190
+    R0.5       = 0.841393
+    MAPEAUC    = 0.654558
+    Score      = 3272.79
+    Valid hrs  = 56555
+
+  [selection]
+    primary_metric = forced-unknown-cell MAPEAUC
+    primary_mapeauc = 0.654558
+
+  --- Validation ---
+
+  [normal-cell]
+    R0.2       = 0.394819
+    R0.3       = 0.610149
+    R0.4       = 0.745062
+    R0.5       = 0.832323
+    MAPEAUC    = 0.645588
+    Score      = 3227.94
+    Valid hrs  = 56555
+
+  [forced-unknown-cell]
+    R0.2       = 0.388153
+    R0.3       = 0.610079
+    R0.4       = 0.741561
+    R0.5       = 0.820564
+    MAPEAUC    = 0.640089
+    Score      = 3200.45
+    Valid hrs  = 56555
+
+  [selection]
+    primary_metric = forced-unknown-cell MAPEAUC
+    primary_mapeauc = 0.640089
+
+  --- Validation ---
+
+  [normal-cell]
+    R0.2       = 0.394784
+    R0.3       = 0.600884
+    R0.4       = 0.735267
+    R0.5       = 0.823464
+    MAPEAUC    = 0.638600
+    Score      = 3193.00
+    Valid hrs  = 56555
+
+  [forced-unknown-cell]
+    R0.2       = 0.386314
+    R0.3       = 0.587163
+    R0.4       = 0.710017
+    R0.5       = 0.787658
+    MAPEAUC    = 0.617788
+    Score      = 3088.94
+    Valid hrs  = 56555
+
+  [selection]
+    primary_metric = forced-unknown-cell MAPEAUC
+    primary_mapeauc = 0.617788
+
+  --- Validation ---
+
+  [normal-cell]
+    R0.2       = 0.401768
+    R0.3       = 0.614322
+    R0.4       = 0.747255
+    R0.5       = 0.831191
+    MAPEAUC    = 0.648634
+    Score      = 3243.17
+    Valid hrs  = 56555
+
+  [forced-unknown-cell]
+    R0.2       = 0.390717
+    R0.3       = 0.598886
+    R0.4       = 0.725913
+    R0.5       = 0.798762
+    MAPEAUC    = 0.628570
+    Score      = 3142.85
+    Valid hrs  = 56555
+
+  [selection]
+    primary_metric = forced-unknown-cell MAPEAUC
+    primary_mapeauc = 0.628570
+
+  --- Validation ---
+
+  [normal-cell]
+    R0.2       = 0.411193
+    R0.3       = 0.622456
+    R0.4       = 0.751675
+    R0.5       = 0.834515
+    MAPEAUC    = 0.654960
+    Score      = 3274.80
+    Valid hrs  = 56555
+
+  [forced-unknown-cell]
+    R0.2       = 0.400884
+    R0.3       = 0.609778
+    R0.4       = 0.737494
+    R0.5       = 0.812130
+    MAPEAUC    = 0.640072
+    Score      = 3200.36
+    Valid hrs  = 56555
+
+  [selection]
+    primary_metric = forced-unknown-cell MAPEAUC
+    primary_mapeauc = 0.640072
+
+  --- Validation ---
+
+  [normal-cell]
+    R0.2       = 0.395986
+    R0.3       = 0.598090
+    R0.4       = 0.727929
+    R0.5       = 0.812483
+    MAPEAUC    = 0.633622
+    Score      = 3168.11
+    Valid hrs  = 56555
+
+  [forced-unknown-cell]
+    R0.2       = 0.385183
+    R0.3       = 0.584705
+    R0.4       = 0.706710
+    R0.5       = 0.780886
+    MAPEAUC    = 0.614371
+    Score      = 3071.85
+    Valid hrs  = 56555
+
+  [selection]
+    primary_metric = forced-unknown-cell MAPEAUC
+    primary_mapeauc = 0.614371
+
+  --- Validation ---
+
+  [normal-cell]
+    R0.2       = 0.389320
+    R0.3       = 0.595809
+    R0.4       = 0.728671
+    R0.5       = 0.818318
+    MAPEAUC    = 0.633030
+    Score      = 3165.15
+    Valid hrs  = 56555
+
+  [forced-unknown-cell]
+    R0.2       = 0.384033
+    R0.3       = 0.602758
+    R0.4       = 0.742357
+    R0.5       = 0.825462
+    MAPEAUC    = 0.638653
+    Score      = 3193.26
+    Valid hrs  = 56555
+
+  [selection]
+    primary_metric = forced-unknown-cell MAPEAUC
+    primary_mapeauc = 0.638653
+
+  --- Validation ---
+
+  [normal-cell]
+    R0.2       = 0.390558
+    R0.3       = 0.600265
+    R0.4       = 0.736398
+    R0.5       = 0.822969
+    MAPEAUC    = 0.637548
+    Score      = 3187.74
+    Valid hrs  = 56555
+
+  [forced-unknown-cell]
+    R0.2       = 0.376182
+    R0.3       = 0.589815
+    R0.4       = 0.721687
+    R0.5       = 0.803147
+    MAPEAUC    = 0.622708
+    Score      = 3113.54
+    Valid hrs  = 56555
+
+  [selection]
+    primary_metric = forced-unknown-cell MAPEAUC
+    primary_mapeauc = 0.622708
+
+  --- Validation ---
+
+  [normal-cell]
+    R0.2       = 0.393829
+    R0.3       = 0.605375
+    R0.4       = 0.738679
+    R0.5       = 0.825374
+    MAPEAUC    = 0.640814
+    Score      = 3204.07
+    Valid hrs  = 56555
+
+  [forced-unknown-cell]
+    R0.2       = 0.372540
+    R0.3       = 0.582389
+    R0.4       = 0.714154
+    R0.5       = 0.794572
+    MAPEAUC    = 0.615914
+    Score      = 3079.57
+    Valid hrs  = 56555
+
+  [selection]
+    primary_metric = forced-unknown-cell MAPEAUC
+    primary_mapeauc = 0.615914
+  Epoch   20/500  loss=0.050719  unknown_mapeauc=0.615914  normal_mapeauc=0.640814  best_unknown=0.672407  lr=9.96e-04  patience=11/30
+
+  --- Validation ---
+
+  [normal-cell]
+    R0.2       = 0.391725
+    R0.3       = 0.599328
+    R0.4       = 0.734382
+    R0.5       = 0.824666
+    MAPEAUC    = 0.637525
+    Score      = 3187.63
+    Valid hrs  = 56555
+
+  [forced-unknown-cell]
+    R0.2       = 0.381045
+    R0.3       = 0.607886
+    R0.4       = 0.752825
+    R0.5       = 0.840845
+    MAPEAUC    = 0.645650
+    Score      = 3228.25
+    Valid hrs  = 56555
+
+  [selection]
+    primary_metric = forced-unknown-cell MAPEAUC
+    primary_mapeauc = 0.645650
+
+  --- Validation ---
+
+  [normal-cell]
+    R0.2       = 0.387428
+    R0.3       = 0.599876
+    R0.4       = 0.738856
+    R0.5       = 0.828326
+    MAPEAUC    = 0.638622
+    Score      = 3193.11
+    Valid hrs  = 56555
+
+  [forced-unknown-cell]
+    R0.2       = 0.370259
+    R0.3       = 0.587163
+    R0.4       = 0.724321
+    R0.5       = 0.807745
+    MAPEAUC    = 0.622372
+    Score      = 3111.86
+    Valid hrs  = 56555
+
+  [selection]
+    primary_metric = forced-unknown-cell MAPEAUC
+    primary_mapeauc = 0.622372
+
+  --- Validation ---
+
+  [normal-cell]
+    R0.2       = 0.380497
+    R0.3       = 0.577526
+    R0.4       = 0.705455
+    R0.5       = 0.790540
+    MAPEAUC    = 0.613505
+    Score      = 3067.52
+    Valid hrs  = 56555
+
+  [forced-unknown-cell]
+    R0.2       = 0.362762
+    R0.3       = 0.552630
+    R0.4       = 0.672708
+    R0.5       = 0.747326
+    MAPEAUC    = 0.583856
+    Score      = 2919.28
+    Valid hrs  = 56555
+
+  [selection]
+    primary_metric = forced-unknown-cell MAPEAUC
+    primary_mapeauc = 0.583856
+
+  --- Validation ---
+
+  [normal-cell]
+    R0.2       = 0.401149
+    R0.3       = 0.612731
+    R0.4       = 0.747184
+    R0.5       = 0.832287
+    MAPEAUC    = 0.648338
+    Score      = 3241.69
+    Valid hrs  = 56555
+
+  [forced-unknown-cell]
+    R0.2       = 0.371886
+    R0.3       = 0.588931
+    R0.4       = 0.722818
+    R0.5       = 0.802847
+    MAPEAUC    = 0.621621
+    Score      = 3108.10
+    Valid hrs  = 56555
+
+  [selection]
+    primary_metric = forced-unknown-cell MAPEAUC
+    primary_mapeauc = 0.621621
+
+  --- Validation ---
+
+  [normal-cell]
+    R0.2       = 0.405446
+    R0.3       = 0.611087
+    R0.4       = 0.737954
+    R0.5       = 0.822279
+    MAPEAUC    = 0.644191
+    Score      = 3220.96
+    Valid hrs  = 56555
+
+  [forced-unknown-cell]
+    R0.2       = 0.391972
+    R0.3       = 0.603943
+    R0.4       = 0.732296
+    R0.5       = 0.809495
+    MAPEAUC    = 0.634427
+    Score      = 3172.13
+    Valid hrs  = 56555
+
+  [selection]
+    primary_metric = forced-unknown-cell MAPEAUC
+    primary_mapeauc = 0.634427
+
+  --- Validation ---
+
+  [normal-cell]
+    R0.2       = 0.393104
+    R0.3       = 0.601927
+    R0.4       = 0.733357
+    R0.5       = 0.820440
+    MAPEAUC    = 0.637207
+    Score      = 3186.04
+    Valid hrs  = 56555
+
+  [forced-unknown-cell]
+    R0.2       = 0.374538
+    R0.3       = 0.581098
+    R0.4       = 0.714437
+    R0.5       = 0.797029
+    MAPEAUC    = 0.616776
+    Score      = 3083.88
+    Valid hrs  = 56555
+
+  [selection]
+    primary_metric = forced-unknown-cell MAPEAUC
+    primary_mapeauc = 0.616776
+
+  --- Validation ---
+
+  [normal-cell]
+    R0.2       = 0.386915
+    R0.3       = 0.592238
+    R0.4       = 0.729767
+    R0.5       = 0.815348
+    MAPEAUC    = 0.631067
+    Score      = 3155.34
+    Valid hrs  = 56555
+
+  [forced-unknown-cell]
+    R0.2       = 0.372063
+    R0.3       = 0.577385
+    R0.4       = 0.707241
+    R0.5       = 0.788153
+    MAPEAUC    = 0.611210
+    Score      = 3056.05
+    Valid hrs  = 56555
+
+  [selection]
+    primary_metric = forced-unknown-cell MAPEAUC
+    primary_mapeauc = 0.611210
+
+  --- Validation ---
+
+  [normal-cell]
+    R0.2       = 0.393776
+    R0.3       = 0.608558
+    R0.4       = 0.749500
+    R0.5       = 0.837910
+    MAPEAUC    = 0.647436
+    Score      = 3237.18
+    Valid hrs  = 56555
+
+  [forced-unknown-cell]
+    R0.2       = 0.376253
+    R0.3       = 0.604279
+    R0.4       = 0.749147
+    R0.5       = 0.832782
+    MAPEAUC    = 0.640615
+    Score      = 3203.08
+    Valid hrs  = 56555
+
+  [selection]
+    primary_metric = forced-unknown-cell MAPEAUC
+    primary_mapeauc = 0.640615
+
+  --- Validation ---
+
+  [normal-cell]
+    R0.2       = 0.394006
+    R0.3       = 0.602122
+    R0.4       = 0.737919
+    R0.5       = 0.827319
+    MAPEAUC    = 0.640341
+    Score      = 3201.71
+    Valid hrs  = 56555
+
+  [forced-unknown-cell]
+    R0.2       = 0.381240
+    R0.3       = 0.599629
+    R0.4       = 0.739581
+    R0.5       = 0.824083
+    MAPEAUC    = 0.636133
+    Score      = 3180.66
+    Valid hrs  = 56555
+
+  [selection]
+    primary_metric = forced-unknown-cell MAPEAUC
+    primary_mapeauc = 0.636133
+
+  --- Validation ---
+
+  [normal-cell]
+    R0.2       = 0.381240
+    R0.3       = 0.587446
+    R0.4       = 0.724074
+    R0.5       = 0.811935
+    MAPEAUC    = 0.626174
+    Score      = 3130.87
+    Valid hrs  = 56555
+
+  [forced-unknown-cell]
+    R0.2       = 0.376182
+    R0.3       = 0.595279
+    R0.4       = 0.735832
+    R0.5       = 0.821537
+    MAPEAUC    = 0.632208
+    Score      = 3161.04
+    Valid hrs  = 56555
+
+  [selection]
+    primary_metric = forced-unknown-cell MAPEAUC
+    primary_mapeauc = 0.632208
+
+  --- Validation ---
+
+  [normal-cell]
+    R0.2       = 0.404367
+    R0.3       = 0.615012
+    R0.4       = 0.750721
+    R0.5       = 0.836690
+    MAPEAUC    = 0.651697
+    Score      = 3258.49
+    Valid hrs  = 56555
+
+  [forced-unknown-cell]
+    R0.2       = 0.375210
+    R0.3       = 0.586190
+    R0.4       = 0.715498
+    R0.5       = 0.793033
+    MAPEAUC    = 0.617483
+    Score      = 3087.41
+    Valid hrs  = 56555
+
+  [selection]
+    primary_metric = forced-unknown-cell MAPEAUC
+    primary_mapeauc = 0.617483
+
+  --- Validation ---
+
+  [normal-cell]
+    R0.2       = 0.399823
+    R0.3       = 0.605570
+    R0.4       = 0.740094
+    R0.5       = 0.827018
+    MAPEAUC    = 0.643126
+    Score      = 3215.63
+    Valid hrs  = 56555
+
+  [forced-unknown-cell]
+    R0.2       = 0.390416
+    R0.3       = 0.610326
+    R0.4       = 0.748811
+    R0.5       = 0.833525
+    MAPEAUC    = 0.645770
+    Score      = 3228.85
+    Valid hrs  = 56555
+
+  [selection]
+    primary_metric = forced-unknown-cell MAPEAUC
+    primary_mapeauc = 0.645770
+
+  --- Validation ---
+
+  [normal-cell]
+    R0.2       = 0.399805
+    R0.3       = 0.603342
+    R0.4       = 0.730687
+    R0.5       = 0.815030
+    MAPEAUC    = 0.637216
+    Score      = 3186.08
+    Valid hrs  = 56555
+
+  [forced-unknown-cell]
+    R0.2       = 0.379348
+    R0.3       = 0.581522
+    R0.4       = 0.709557
+    R0.5       = 0.788896
+    MAPEAUC    = 0.614831
+    Score      = 3074.15
+    Valid hrs  = 56555
+
+  [selection]
+    primary_metric = forced-unknown-cell MAPEAUC
+    primary_mapeauc = 0.614831
+
+  --- Validation ---
+
+  [normal-cell]
+    R0.2       = 0.417912
+    R0.3       = 0.623641
+    R0.4       = 0.751428
+    R0.5       = 0.832075
+    MAPEAUC    = 0.656264
+    Score      = 3281.32
+    Valid hrs  = 56555
+
+  [forced-unknown-cell]
+    R0.2       = 0.383909
+    R0.3       = 0.584458
+    R0.4       = 0.708302
+    R0.5       = 0.781646
+    MAPEAUC    = 0.614579
+    Score      = 3072.89
+    Valid hrs  = 56555
+
+  [selection]
+    primary_metric = forced-unknown-cell MAPEAUC
+    primary_mapeauc = 0.614579
+
+  --- Validation ---
+
+  [normal-cell]
+    R0.2       = 0.409000
+    R0.3       = 0.619910
+    R0.4       = 0.754151
+    R0.5       = 0.838158
+    MAPEAUC    = 0.655305
+    Score      = 3276.52
+    Valid hrs  = 56555
+
+  [forced-unknown-cell]
+    R0.2       = 0.370241
+    R0.3       = 0.571373
+    R0.4       = 0.697091
+    R0.5       = 0.771868
+    MAPEAUC    = 0.602643
+    Score      = 3013.22
+    Valid hrs  = 56555
+
+  [selection]
+    primary_metric = forced-unknown-cell MAPEAUC
+    primary_mapeauc = 0.602643
+
+  --- Validation ---
+
+  [normal-cell]
+    R0.2       = 0.410485
+    R0.3       = 0.616992
+    R0.4       = 0.750190
+    R0.5       = 0.836053
+    MAPEAUC    = 0.653430
+    Score      = 3267.15
+    Valid hrs  = 56555
+
+  [forced-unknown-cell]
+    R0.2       = 0.371125
+    R0.3       = 0.571568
+    R0.4       = 0.695535
+    R0.5       = 0.771691
+    MAPEAUC    = 0.602480
+    Score      = 3012.40
+    Valid hrs  = 56555
+
+  [selection]
+    primary_metric = forced-unknown-cell MAPEAUC
+    primary_mapeauc = 0.602480
+
+  --- Validation ---
+
+  [normal-cell]
+    R0.2       = 0.417222
+    R0.3       = 0.625939
+    R0.4       = 0.757758
+    R0.5       = 0.838193
+    MAPEAUC    = 0.659778
+    Score      = 3298.89
+    Valid hrs  = 56555
+
+  [forced-unknown-cell]
+    R0.2       = 0.371603
+    R0.3       = 0.570100
+    R0.4       = 0.697392
+    R0.5       = 0.775228
+    MAPEAUC    = 0.603581
+    Score      = 3017.90
+    Valid hrs  = 56555
+
+  [selection]
+    primary_metric = forced-unknown-cell MAPEAUC
+    primary_mapeauc = 0.603581
+
+  --- Validation ---
+
+  [normal-cell]
+    R0.2       = 0.402741
+    R0.3       = 0.610397
+    R0.4       = 0.743294
+    R0.5       = 0.826081
+    MAPEAUC    = 0.645628
+    Score      = 3228.14
+    Valid hrs  = 56555
+
+  [forced-unknown-cell]
+    R0.2       = 0.362426
+    R0.3       = 0.566846
+    R0.4       = 0.692317
+    R0.5       = 0.769004
+    MAPEAUC    = 0.597648
+    Score      = 2988.24
+    Valid hrs  = 56555
+
+  [selection]
+    primary_metric = forced-unknown-cell MAPEAUC
+    primary_mapeauc = 0.597648
+
+  --- Validation ---
+
+  [normal-cell]
+    R0.2       = 0.400195
+    R0.3       = 0.611617
+    R0.4       = 0.751728
+    R0.5       = 0.841093
+    MAPEAUC    = 0.651158
+    Score      = 3255.79
+    Valid hrs  = 56555
+
+  [forced-unknown-cell]
+    R0.2       = 0.373778
+    R0.3       = 0.588984
+    R0.4       = 0.726868
+    R0.5       = 0.809937
+    MAPEAUC    = 0.624892
+    Score      = 3124.46
+    Valid hrs  = 56555
+
+  [selection]
+    primary_metric = forced-unknown-cell MAPEAUC
+    primary_mapeauc = 0.624892
+  Early stop @ epoch 39, restoring best (epoch 9)
+  Result: best_unknown_mapeauc=0.672407 (Score=3362.0)  best_normal_at_this_epoch=0.668760 (Score=3343.8)  epoch=9
+  [NEW BEST by forced-unknown MAPEAUC]
+
+============================================================
+  Step 9: Exporting weights
+============================================================
+  Best config: H=256, blocks=3, dropout=0.2
+  Best forced-unknown MAPEAUC: 0.672407
+  Best forced-unknown Score:   3362.0
+[export] 33 weight files written to E:\Huawei_contest\p1_predict\model
+
+============================================================
+  Step 10: Verifying NumPy forward pass (standardised + postprocessed)
+============================================================
+
+  [normal-cell] Standardised output:
+    max  |torch - numpy| = 3.962451e-07
+    mean |torch - numpy| = 1.018152e-07
+    max  relative diff   = 4.350230e-04
+  [normal-cell] Postprocessed output:
+    max  |torch - numpy| = 9.371036e-06
+  [normal-cell] OK ¡ª within 1e-4 threshold
+
+  [forced-unknown-cell] Standardised output:
+    max  |torch - numpy| = 4.001745e-07
+    mean |torch - numpy| = 1.025342e-07
+    max  relative diff   = 3.276519e-04
+  [forced-unknown-cell] Postprocessed output:
+    max  |torch - numpy| = 9.056746e-06
+  [forced-unknown-cell] OK ¡ª within 1e-4 threshold
+
+  [summary] PyTorch/NumPy consistency verified for both modes
+  [summary] Standardised:  max_abs = 4.001745e-07
+  [summary] Postprocessed: max_abs = 9.371036e-06
+
+============================================================
+  Training complete
+============================================================
+  Seed:         2026
+  Total time:   137.6s (2.3 min)
+  Device:       cuda
+  Best config:  H=256, blocks=3, dropout=0.2
+  Val forced-unknown MAPEAUC:  0.672407
+  Val forced-unknown Score:    3362.0
+
+  Model files (E:\Huawei_contest\p1_predict\model/):
+    __pycache__                              4.0 KiB
+    best_config.json                           132 B
+    block0_fc1_W.npy                       256.1 KiB
+    block0_fc1_b.npy                         1.1 KiB
+    block0_fc2_W.npy                       256.1 KiB
+    block0_fc2_b.npy                         1.1 KiB
+    block0_ln1_beta.npy                      1.1 KiB
+    block0_ln1_gamma.npy                     1.1 KiB
+    block0_ln2_beta.npy                      1.1 KiB
+    block0_ln2_gamma.npy                     1.1 KiB
+    block1_fc1_W.npy                       256.1 KiB
+    block1_fc1_b.npy                         1.1 KiB
+    block1_fc2_W.npy                       256.1 KiB
+    block1_fc2_b.npy                         1.1 KiB
+    block1_ln1_beta.npy                      1.1 KiB
+    block1_ln1_gamma.npy                     1.1 KiB
+    block1_ln2_beta.npy                      1.1 KiB
+    block1_ln2_gamma.npy                     1.1 KiB
+    block2_fc1_W.npy                       256.1 KiB
+    block2_fc1_b.npy                         1.1 KiB
+    block2_fc2_W.npy                       256.1 KiB
+    block2_fc2_b.npy                         1.1 KiB
+    block2_ln1_beta.npy                      1.1 KiB
+    block2_ln1_gamma.npy                     1.1 KiB
+    block2_ln2_beta.npy                      1.1 KiB
+    block2_ln2_gamma.npy                     1.1 KiB
+    emb_cell.npy                            46.1 KiB
+    emb_dow.npy                                240 B
+    emb_hour.npy                               512 B
+    emb_scene.npy                              896 B
+    emb_weather.npy                            160 B
+    function.py                             23.1 KiB
+    history_imputation.py                    2.5 KiB
+    input_W.npy                             2.46 MiB
+    input_b.npy                              1.1 KiB
+    input_ln_beta.npy                        1.1 KiB
+    input_ln_gamma.npy                       1.1 KiB
+    main.py                                    158 B
+    model.pt                                4.13 MiB
+    model_meta.json                            253 B
+    n_blocks.npy                               136 B
+    output_W.npy                            96.1 KiB
+    output_b.npy                               512 B
+    prediction_postprocess.py                  861 B
+    scaler_cont_mu.npy                         696 B
+    scaler_cont_sigma.npy                      696 B
+    target_mu.npy                              896 B
+    target_sigma.npy                           896 B
+    vocab_cell.json                         11.6 KiB
+    vocab_scene.json                           517 B
+    vocab_weather.json                          63 B
