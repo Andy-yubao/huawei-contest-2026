@@ -35,6 +35,14 @@
 12. 题目2 单用例时限：C++ 100ms（Python为200ms）
 13. **不要自行假设规则** → 不确定时查 `docs/` 目录
 
+### Git 版本管理
+14. **频繁 push**：每完成一个逻辑阶段，立即 commit + push 到 GitHub；绝不积攒大量未提交修改
+15. **先 pull 再改**：每次开始编码前 `git pull`，确保拿到远端最新代码
+16. **不在 main 上直接改**：重大修改用 `git switch -c <分支名>` 开新分支，完成后合并回 main
+17. **commit 前自查**：`git status` 确认没有误改无关文件；绝不上传 raw CSV（`train_data.csv` 等）、编译产物（`*.exe`）、ZIP 包
+18. **tag 里程碑**：每次线上提交或重大突破后打 tag（如 `git tag p1-baseline-3716` 并 `git push origin <tag>`）
+19. **代理已配**：本机 `gh` 需走代理 `http://127.0.0.1:10809`，已写入 `~/.bash_profile`；push 前确保 `HTTP_PROXY` / `HTTPS_PROXY` 已设
+
 ## 提交打包速查
 
 ### 每次提交的ZIP结构（含两道题）
